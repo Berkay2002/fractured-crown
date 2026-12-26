@@ -201,13 +201,11 @@ Deno.serve(async (req) => {
 
       const heraldHand = drawCards.map((c: any) => c.card_type)
 
-      // Remove dealt cards from draw pile (move to "in_play" by deleting position)
-      for (const card of drawCards) {
-        await supabase.from('policy_deck').delete().eq('id', card.id)
+      // Cards in hand stay in policy_deck, which no client can read, at negative discard positions
+      for (let i = 0; i < drawCards.length; i++) {
+        const { error: dealError } = await supabase.from('policy_deck').update({ pile: 'discard', position: i - drawCards.length }).eq('id', drawCards[i].id)
+        if (dealError) throw new Error(`Failed to deal: ${dealError.message}`)
       }
-
-      // Write herald_hand to round
-      await supabase.from('rounds').update({ herald_hand: heraldHand }).eq('id', currentRound.id)
 
       // Transition to legislative
       await supabase.from('game_state').update({ current_phase: 'legislative', updated_at: new Date().toISOString() }).eq('room_id', room_id)

@@ -119,24 +119,24 @@ Deno.serve(async (req) => {
     }
 
     const { data: currentRound } = await supabase.from('rounds').select('*').eq('room_id', room_id).order('round_number', { ascending: false }).limit(1).single()
-    if (!currentRound || !currentRound.chancellor_hand) {
+    const { data: hand } = await supabase.from('policy_deck').select('id, card_type').eq('room_id', room_id).eq('pile', 'discard').lt('position', 0).order('position', { ascending: true })
+    if (!currentRound || hand?.length !== 2) {
       return new Response(JSON.stringify({ error: 'No chancellor hand' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    const hand = currentRound.chancellor_hand as string[]
-    if (card_index < 0 || card_index >= hand.length) {
+    if (!hand[card_index]) {
       return new Response(JSON.stringify({ error: 'Invalid card_index' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    const enactedCard = hand[card_index]
-    const discardedCard = hand[1 - card_index]
+    const enactedCard = hand[card_index].card_type
 
-    // Set enacted_policy, clear chancellor_hand
-    await supabase.from('rounds').update({ enacted_policy: enactedCard, chancellor_hand: null }).eq('id', currentRound.id)
+    // Set enacted_policy and take the enacted card out of the deck
+    await supabase.from('rounds').update({ enacted_policy: enactedCard }).eq('id', currentRound.id)
+    await supabase.from('policy_deck').delete().eq('id', hand[card_index].id)
 
     // Discard other card
     const { data: maxPos } = await supabase.from('policy_deck').select('position').eq('room_id', room_id).eq('pile', 'discard').order('position', { ascending: false }).limit(1).maybeSingle()
-    await supabase.from('policy_deck').insert({ room_id, card_type: discardedCard, pile: 'discard', position: (maxPos?.position ?? -1) + 1 })
+    await supabase.from('policy_deck').update({ position: (maxPos?.position ?? -1) + 1 }).eq('id', hand[1 - card_index].id)
 
     // Increment counters
     const newShadow = enactedCard === 'shadow' ? gs.shadow_edicts_passed + 1 : gs.shadow_edicts_passed

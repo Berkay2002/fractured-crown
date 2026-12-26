@@ -38,26 +38,24 @@ Deno.serve(async (req) => {
     }
 
     const { data: currentRound } = await supabase.from('rounds').select('*').eq('room_id', room_id).order('round_number', { ascending: false }).limit(1).single()
-    if (!currentRound || !currentRound.herald_hand) {
+    const { data: hand } = await supabase.from('policy_deck').select('id, card_type').eq('room_id', room_id).eq('pile', 'discard').lt('position', 0).order('position', { ascending: true })
+    // Three cards in hand are the Herald's, two are the Lord Commander's
+    if (!currentRound || hand?.length !== 3) {
       return new Response(JSON.stringify({ error: 'No herald hand' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    const hand = currentRound.herald_hand as string[]
-    if (card_index < 0 || card_index >= hand.length) {
+    if (!hand[card_index]) {
       return new Response(JSON.stringify({ error: 'Invalid card_index' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    const discardedCard = hand[card_index]
-    const remaining = hand.filter((_: string, i: number) => i !== card_index)
+    const remaining = hand.filter((_, i) => i !== card_index).map((c) => c.card_type)
 
-    // Add discarded card to discard pile
+    // Move the discarded card onto the discard pile; the other two become the Lord Commander's
     const { data: maxPos } = await supabase.from('policy_deck').select('position').eq('room_id', room_id).eq('pile', 'discard').order('position', { ascending: false }).limit(1).maybeSingle()
     const newPos = (maxPos?.position ?? -1) + 1
 
-    await supabase.from('policy_deck').insert({ room_id, card_type: discardedCard, pile: 'discard', position: newPos })
-
-    // Write chancellor_hand, clear herald_hand
-    await supabase.from('rounds').update({ chancellor_hand: remaining, herald_hand: null }).eq('id', currentRound.id)
+    const { error: discardError } = await supabase.from('policy_deck').update({ position: newPos }).eq('id', hand[card_index].id)
+    if (discardError) throw new Error(`Failed to discard: ${discardError.message}`)
 
     // Event
     await supabase.from('event_log').insert({

@@ -80,13 +80,13 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ success: true, veto_accepted: false }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    // Accept veto — discard both chancellor_hand cards
-    await supabase.from('rounds').update({ veto_approved: true, chancellor_hand: null }).eq('id', currentRound.id)
+    // Accept veto — discard both of the Lord Commander's cards
+    await supabase.from('rounds').update({ veto_approved: true }).eq('id', currentRound.id)
 
-    const hand = (currentRound.chancellor_hand as string[]) || []
-    for (const card of hand) {
+    const { data: hand } = await supabase.from('policy_deck').select('id, card_type').eq('room_id', room_id).eq('pile', 'discard').lt('position', 0).order('position', { ascending: true })
+    for (const card of hand || []) {
       const { data: maxPos } = await supabase.from('policy_deck').select('position').eq('room_id', room_id).eq('pile', 'discard').order('position', { ascending: false }).limit(1).maybeSingle()
-      await supabase.from('policy_deck').insert({ room_id, card_type: card, pile: 'discard', position: (maxPos?.position ?? -1) + 1 })
+      await supabase.from('policy_deck').update({ position: (maxPos?.position ?? -1) + 1 }).eq('id', card.id)
     }
 
     const newTracker = gs.election_tracker + 1

@@ -37,6 +37,7 @@ const LegislativeOverlay = ({
 }: LegislativeOverlayProps) => {
   const [selectedCard, setSelectedCard] = useState<number | null>(null);
   const [acting, setActing] = useState(false);
+  const [passed, setPassed] = useState(false);
   const isHerald = gameState.current_herald_id === currentPlayerId;
   const isLC = gameState.current_lord_commander_id === currentPlayerId;
   const sound = useSoundContext();
@@ -50,6 +51,7 @@ const LegislativeOverlay = ({
       const { data, error } = await supabase.functions.invoke('fetch-hand', {
         body: { room_id: gameState.room_id },
       });
+      if (!error && data?.passed) setPassed(true);
       if (!error && data?.hand) {
         if (data.role === 'herald') {
           setHeraldHand(data.hand);
@@ -65,23 +67,22 @@ const LegislativeOverlay = ({
   }, [gameState.room_id, isHerald, isLC, setHeraldHand, setChancellorHand]);
 
   useEffect(() => {
-    const heraldAlreadyPassed = isHerald && !!currentRound?.chancellor_hand;
-    const needsHeraldHand = isHerald && !heraldHand && !(currentRound?.herald_hand) && !heraldAlreadyPassed;
-    const needsLCHand = isLC && !chancellorHand && !(currentRound?.chancellor_hand);
+    const needsHeraldHand = isHerald && !heraldHand && !passed;
+    const needsLCHand = isLC && !chancellorHand;
     if (!needsHeraldHand && !needsLCHand) return;
 
     fetchHand();
     const intervalId = window.setInterval(fetchHand, 1500);
     return () => window.clearInterval(intervalId);
-  }, [fetchHand, isHerald, isLC, heraldHand, chancellorHand, currentRound?.herald_hand, currentRound?.chancellor_hand]);
+  }, [fetchHand, isHerald, isLC, heraldHand, chancellorHand, passed]);
 
   const vetoRequested = currentRound?.veto_requested === true;
   const vetoResolved = currentRound?.veto_approved !== null;
 
-  const resolvedHeraldHand = (heraldHand ?? (currentRound?.herald_hand as string[] | null)) as PolicyCard[] | null;
-  const resolvedChancellorHand = (chancellorHand ?? (currentRound?.chancellor_hand as string[] | null)) as PolicyCard[] | null;
+  const resolvedHeraldHand = heraldHand as PolicyCard[] | null;
+  const resolvedChancellorHand = chancellorHand as PolicyCard[] | null;
 
-  const heraldAlreadyPassed = isHerald && !resolvedHeraldHand && !!resolvedChancellorHand;
+  const heraldAlreadyPassed = isHerald && !resolvedHeraldHand && passed;
 
   const cards: PolicyCard[] = useMemo(
     () =>

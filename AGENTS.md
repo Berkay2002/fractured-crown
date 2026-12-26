@@ -21,7 +21,7 @@ Fractured Crown is a browser-based multiplayer social deduction game (5–10 pla
 ### Architecture Invariants
 
 1. **All sensitive game logic lives in Edge Functions only.** Never move game state transitions, role assignments, deck management, win condition checks, or card dealing into client-side code. The authoritative Edge Functions are: `start-game`, `nominate-chancellor`, `submit-vote`, `herald-discard`, `enact-policy`, `request-veto`, `respond-veto`, `resolve-power`, `reset-room`.
-2. **Private card hands are never exposed via Realtime.** Herald's 3-card hand and the Lord Commander's 2-card hand are delivered exclusively in Edge Function response bodies. They live in local React state (`heraldHand` / `chancellorHand` in `useGameRoom`) and are never written to any Realtime-published column.
+2. **Private card hands are never exposed via Realtime.** Herald's 3-card hand and the Lord Commander's 2-card hand are delivered exclusively in Edge Function response bodies. They live in local React state (`heraldHand` / `chancellorHand` in `useGameRoom`) and are never written to any Realtime-published column. On the server, cards in hand stay in `policy_deck` at negative `discard` positions (three are the Herald's, two the Lord Commander's), and `fetch-hand` returns them to the player who holds them. `rounds.herald_hand` and `rounds.chancellor_hand` stay null.
 3. **Single Realtime channel per game room.** All table subscriptions go through the channel in `useGameRoom.ts`. Do not create additional overlapping channels — this causes connection instability and duplicate event handling.
 4. **All DB schema changes must be applied as migrations** tracked in the repo under `supabase/migrations/`.
 

@@ -63,31 +63,24 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Not herald or LC', hand: null }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    // Get current round
-    const { data: currentRound } = await supabase
-      .from('rounds')
-      .select('herald_hand, chancellor_hand')
-      .eq('room_id', room_id)
-      .order('round_number', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (!currentRound) {
-      return new Response(JSON.stringify({ hand: null }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
-    }
+    // Cards in hand: three are the Herald's, two are the Lord Commander's
+    const { data: cards } = await supabase.from('policy_deck').select('id, card_type').eq('room_id', room_id).eq('pile', 'discard').lt('position', 0).order('position', { ascending: true })
+    const count = cards?.length ?? 0
 
     let hand: string[] | null = null
     let role: string = ''
 
-    if (isHerald && currentRound.herald_hand) {
-      hand = currentRound.herald_hand as string[]
+    if (isHerald && count === 3) {
       role = 'herald'
-    } else if (isLC && currentRound.chancellor_hand) {
-      hand = currentRound.chancellor_hand as string[]
+    } else if (isLC && count === 2) {
       role = 'lord_commander'
     }
+    if (role) hand = cards!.map((c) => c.card_type)
 
-    return new Response(JSON.stringify({ hand, role }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    // Lets a Herald who reloads the page see that the edicts are already passed on
+    const passed = isHerald && count === 2
+
+    return new Response(JSON.stringify({ hand, role, passed }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
   } catch (err) {
     return new Response(JSON.stringify({ error: 'Internal error', details: String(err) }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
